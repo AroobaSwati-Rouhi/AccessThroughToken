@@ -1,0 +1,59 @@
+const User = require('../models/User');
+const jwt = require('jsonwebtoken');
+
+// Helper to create the JWT "Badge"
+const generateToken = (id) => {
+  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '30d' });
+};
+exports.registerUser = async (req, res) => {
+  // Check if we are actually connected to DB first
+  if (require('mongoose').connection.readyState !== 1) {
+    return res.status(500).json({ message: "Database not connected. Check your Atlas IP Whitelist!" });
+  }
+
+  try {
+    const { name, email, password } = req.body;
+    
+    // Basic validation to ensure fields aren't empty
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: "Please provide all fields" });
+    }
+
+    const userExists = await User.findOne({ email });
+    if (userExists) return res.status(400).json({ message: 'User already exists' });
+
+    const user = await User.create({ name, email, password });
+    
+    res.status(201).json({
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      token: generateToken(user._id)
+    });
+  } catch (error) {
+    console.log("--- START OF ERROR ---");
+  console.error(error); 
+  console.log("--- END OF ERROR ---");
+  
+  res.status(500).json({ message: error.message });
+  }
+};
+
+exports.loginUser = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const user = await User.findOne({ email });
+
+    if (user && (await user.matchPassword(password))) {
+      res.json({
+        _id: user._id,
+        name: user.name,
+        token: generateToken(user._id)
+      });
+    } else {
+      res.status(401).json({ message: 'Invalid email or password' });
+    }
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
